@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RustChain Network Status</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        .status-online { background-color: #22c55e; box-shadow: 0 0 8px #22c55e; }
+        .status-offline { background-color: #ef4444; }
+        .status-unknown { background-color: #eab308; }
+        .pulse { animation: pulse 2s infinite; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <!-- Header -->
+    <header class="bg-gray-800 border-b border-gray-700">
+        <div class="max-w-7xl mx-auto px-4 py-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-3xl font-bold text-white">RustChain Network Status</h1>
+                    <p class="text-gray-400 mt-1">Real-time monitoring of nodes, miners, and epoch progression</p>
+                </div>
+                <div class="text-right">
+                    <div class="text-sm text-gray-400">Last Updated</div>
+                    <div id="lastUpdate" class="text-white font-mono">--:--:--</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-8">
+        <!-- Network Overview -->
+        <section class="mb-8">
+            <h2 class="text-xl font-semibold mb-4">Network Overview</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Node Status -->
+                <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+                    <div class="flex items-center mb-2">
+                        <span class="text-gray-400 text-sm">Attestation Nodes</span>
+                    </div>
+                    <div class="flex items-center">
+                        <div id="nodeStatusIndicator" class="status-indicator status-unknown"></div>
+                        <span id="nodeStatusText" class="text-2xl font-bold">--</span>
+                        <span class="text-gray-400 ml-2">/ 3 online</span>
+                    </div>
+                </div>
+
+                <!-- Active Miners -->
+                <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+                    <div class="flex items-center mb-2">
+                        <span class="text-gray-400 text-sm">Active Miners</span>
+                    </div>
+                    <div class="flex items-center">
+                        <span id="activeMiners" class="text-2xl font-bold">--</span>
+                    </div>
+                </div>
+
+                <!-- Current Epoch -->
+                <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+                    <div class="flex items-center mb-2">
+                        <span class="text-gray-400 text-sm">Current Epoch</span>
+                    </div>
+                    <div class="flex items-center">
+                        <span id="currentEpoch" class="text-2xl font-bold">--</span>
+                    </div>
+                </div>
+
+                <!-- Next Settlement -->
+                <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+                    <div class="flex items-center mb-2">
+                        <span class="text-gray-400 text-sm">Next Settlement</span>
+                    </div>
+                    <div class="flex items-center">
+                        <span id="nextSettlement" class="text-2xl font-bold">--:--:--</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Node Status Details -->
+        <section class="mb-8">
+            <h2 class="text-xl font-semibold mb-4">Node Status</h2>
+            <div class="bg-gray-800 rounded-lg border border-gray-700 overflow-hidden">
+                <table class="w-full">
+                    <thead class="bg-gray-700">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase">Node</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase">Status</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase">Response Time</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase">Last Block</th>
+                        </tr>
+                    </thead>
+                    <tbody id="nodeTableBody" class="divide-y divide-gray-700">
+                        <tr>
+                            <td colspan="4" class="px-6 py-4 text-center text-gray-400">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Miner Distribution -->
+        <section class="mb-8">
+            <h2 class="text-xl font-semibold mb-4">Miner Distribution by Architecture</h2>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Architecture Chart -->
+                <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+                    <canvas id="architectureChart"></canvas>
+                </div>
+
+                <!-- Miner List -->
+                <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+                    <h3 class="text-lg font-semibold mb-4">Active Miners</h3>
+                    <div id="minerList" class="space-y-2 max-h-96 overflow-y-auto">
+                        <div class="text-gray-400 text-center py-8">Loading...</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Epoch Progress -->
+        <section class="mb-8">
+            <h2 class="text-xl font-semibold mb-4">Epoch Progress</h2>
+            <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+                <div class="mb-4">
+                    <div class="flex justify-between mb-2">
+                        <span class="text-gray-400">Epoch <span id="epochNumber">--</span></span>
+                        <span id="epochProgress" class="text-gray-400">--%</span>
+                    </div>
+                    <div class="w-full bg-gray-700 rounded-full h-4">
+                        <div id="epochProgressBar" class="bg-blue-600 h-4 rounded-full transition-all duration-1000" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                    <div>
+                        <div class="text-2xl font-bold text-white" id="epochBlocks">--</div>
+                        <div class="text-sm text-gray-400">Blocks This Epoch</div>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold text-white" id="avgBlockTime">--</div>
+                        <div class="text-sm text-gray-400">Avg Block Time</div>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold text-white" id="totalMiners">--</div>
+                        <div class="text-sm text-gray-400">Total Miners</div>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold text-white" id="networkHashrate">--</div>
+                        <div class="text-sm text-gray-400">Network Hashrate</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Recent Activity -->
+        <section>
+            <h2 class="text-xl font-semibold mb-4">Recent Blocks</h2>
+            <div class="bg-gray-800 rounded-lg border border-gray-700 overflow-hidden">
+                <table class="w-full">
+                    <thead class="bg-gray-700">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase">Block Height</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase">Timestamp</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase">Miner</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase">Architecture</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recentBlocksBody" class="divide-y divide-gray-700">
+                        <tr>
+                            <td colspan="4" class="px-6 py-4 text-center text-gray-400">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-800 border-t border-gray-700 mt-12">
+        <div class="max-w-7xl mx-auto px-4 py-6">
+            <div class="flex items-center justify-between">
+                <div class="text-gray-400 text-sm">
+                    RustChain Network Status Page
+                </div>
+                <div class="flex items-center space-x-4">
+                    <span class="text-gray-400 text-sm">Auto-refresh: 60s</span>
+                    <button onclick="refreshData()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm transition">
+                        Refresh Now
+                    </button>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Configuration
+        const CONFIG = {
+            nodeUrl: 'https://50.28.86.131',
+            refreshInterval: 60000, // 60 seconds
+            nodes: [
+                { name: 'Node 1 (Primary)', url: 'https://50.28.86.131' },
+                { name: 'Node 2', url: 'https://50.28.86.132' },
+                { name: 'Node 3', url: 'https://50.28.86.133' }
+            ]
+        };
+
+        // State
+        let architectureChart = null;
+        let lastUpdateTime = null;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            refreshData();
+            setInterval(refreshData, CONFIG.refreshInterval);
+        });
+
+        // Main refresh function
+        async function refreshData() {
+            updateLastUpdateTime();
+            
+            try {
+                await Promise.all([
+                    fetchNodeStatus(),
+                    fetchMinerData(),
+                    fetchEpochData(),
+                    fetchRecentBlocks()
+                ]);
+            } catch (error) {
+                console.error('Error fetching data:', error);
+            }
+        }
+
+        // Update last update time
+        function updateLastUpdateTime() {
+            lastUpdateTime = new Date();
+            document.getElementById('lastUpdate').textContent = lastUpdateTime.toLocaleTimeString('en-US');
+        }
+
+        // Fetch node status
+        async function fetchNodeStatus() {
+            const results = [];
+            
+            for (const node of CONFIG.nodes) {
+                try {
+                    const startTime = Date.now();
+                    const response = await fetch(`${node.url}/health`, { 
+                        method: 'GET',
+                        signal: AbortSignal.timeout(5000)
+                    });
+                    const responseTime = Date.now() - startTime;
+                    
+                    if (response.ok) {
+                        const data = await response.json();
+                        results.push({
+                            name: node.name,
+                            status: 'online',
+                            responseTime: responseTime,
+                            lastBlock: data.last_block_height || '--',
+                            data: data
+                        });
+                    } else {
+                        results.push({
+                            name: node.name,
+                            status: 'offline',
+                            responseTime: 0,
+                            lastBlock: '--'
+                        });
+                    }
+                } catch (error) {
+                    results.push({
+                        name: node.name,
+                        status: 'offline',
+                        responseTime: 0,
+                        lastBlock: '--'
+                    });
+                }
+            }
+
+            updateNodeStatus(results);
+        }
+
+        // Update node status display
+        function updateNodeStatus(results) {
+            const tbody = document.getElementById('nodeTableBody');
+            const onlineCount = results.filter(r => r.status === 'online').length;
+            
+            // Update overview
+            const indicator = document.getElementById('nodeStatusIndicator');
+            const statusText = document.getElementById('nodeStatusText');
+            
+            indicator.className = `status-indicator ${onlineCount > 0 ? 'status-online pulse' : 'status-offline'}`;
+            statusText.textContent = onlineCount;
+
+            // Update table
+            tbody.innerHTML = results.map(node => `
+                <tr class="hover:bg-gray-700 transition">
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                            <span class="status-indicator ${node.status === 'online' ? 'status-online' : 'status-offline'}"></span>
+                            <span class="text-white">${node.name}</span>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full ${node.status === 'online' ? 'bg-green-900 text-green-300' : 'bg-red-900 text-red-300'}">
+                            ${node.status.toUpperCase()}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-gray-300">
+                        ${node.responseTime > 0 ? `${node.responseTime}ms` : '--'}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-gray-300">
+                        ${node.lastBlock}
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Fetch miner data
+        async function fetchMinerData() {
+            try {
+                const response = await fetch(`${CONFIG.nodeUrl}/api/miners`, {
+                    signal: AbortSignal.timeout(10000)
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    updateMinerData(data);
+                }
+            } catch (error) {
+                console.error('Error fetching miner data:', error);
+            }
+        }
+
+        // Update miner data display
+        function updateMinerData(data) {
+            const miners = data.miners || data || [];
+            document.getElementById('activeMiners').textContent = miners.length;
+
+            // Count by architecture
+            const archCount = {};
+            miners.forEach(miner => {
+                const arch = miner.architecture || miner.cpu_arch || 'Unknown';
+                archCount[arch] = (archCount[arch] || 0) + 1;
+            });
+
+            // Update miner list
+            const minerList = document.getElementById('minerList');
+            if (miners.length > 0) {
+                minerList.innerHTML = miners.map(miner => `
+                    <div class="flex items-center justify-between p-3 bg-gray-700 rounded hover:bg-gray-600 transition">
+                        <div>
+                            <div class="text-white font-medium">${miner.miner_id || miner.id || 'Unknown'}</div>
+                            <div class="text-sm text-gray-400">${miner.architecture || miner.cpu_arch || 'Unknown'}</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-green-400 text-sm">● Online</div>
+                            <div class="text-gray-400 text-xs">${miner.balance || 0} RTC</div>
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                minerList.innerHTML = '<div class="text-gray-400 text-center py-8">No active miners</div>';
+            }
+
+            // Update chart
+            updateArchitectureChart(archCount);
+        }
+
+        // Update architecture chart
+        function updateArchitectureChart(archCount) {
+            const ctx = document.getElementById('architectureChart').getContext('2d');
+            const labels = Object.keys(archCount);
+            const data = Object.values(archCount);
+            const colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
+
+            if (architectureChart) {
+                architectureChart.destroy();
+            }
+
+            architectureChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data,
+                        backgroundColor: colors.slice(0, labels.length),
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                color: '#9ca3af',
+                                padding: 15
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Fetch epoch data
+        async function fetchEpochData() {
+            try {
+                const response = await fetch(`${CONFIG.nodeUrl}/epoch`, {
+                    signal: AbortSignal.timeout(5000)
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    updateEpochData(data);
+                }
+            } catch (error) {
+                console.error('Error fetching epoch data:', error);
+            }
+        }
+
+        // Update epoch data display
+        function updateEpochData(data) {
+            const epoch = data.current_epoch || data.epoch || 0;
+            const progress = data.progress || data.epoch_progress || 0;
+            const nextSettlement = data.next_settlement || data.time_until_settlement || 0;
+            
+            document.getElementById('currentEpoch').textContent = epoch;
+            document.getElementById('epochNumber').textContent = epoch;
+            document.getElementById('epochProgress').textContent = `${progress.toFixed(1)}%`;
+            document.getElementById('epochProgressBar').style.width = `${progress}%`;
+            
+            // Format countdown
+            const hours = Math.floor(nextSettlement / 3600);
+            const minutes = Math.floor((nextSettlement % 3600) / 60);
+            const seconds = nextSettlement % 60;
+            document.getElementById('nextSettlement').textContent = 
+                `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+            // Additional stats
+            if (data.blocks_this_epoch) {
+                document.getElementById('epochBlocks').textContent = data.blocks_this_epoch;
+            }
+            if (data.avg_block_time) {
+                document.getElementById('avgBlockTime').textContent = `${data.avg_block_time.toFixed(1)}s`;
+            }
+            if (data.total_miners) {
+                document.getElementById('totalMiners').textContent = data.total_miners;
+            }
+            if (data.network_hashrate) {
+                document.getElementById('networkHashrate').textContent = formatHashrate(data.network_hashrate);
+            }
+        }
+
+        // Fetch recent blocks
+        async function fetchRecentBlocks() {
+            try {
+                const response = await fetch(`${CONFIG.nodeUrl}/api/blocks?limit=10`, {
+                    signal: AbortSignal.timeout(5000)
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    updateRecentBlocks(data.blocks || data || []);
+                }
+            } catch (error) {
+                console.error('Error fetching blocks:', error);
+            }
+        }
+
+        // Update recent blocks display
+        function updateRecentBlocks(blocks) {
+            const tbody = document.getElementById('recentBlocksBody');
+            
+            if (blocks.length > 0) {
+                tbody.innerHTML = blocks.slice(0, 10).map(block => `
+                    <tr class="hover:bg-gray-700 transition">
+                        <td class="px-6 py-4 whitespace-nowrap text-white font-mono">
+                            #${block.height || block.block_height || '--'}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-gray-300">
+                            ${formatTimestamp(block.timestamp || block.time)}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-gray-300">
+                            ${truncateAddress(block.miner || block.miner_id || '--')}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="px-2 py-1 text-xs rounded-full bg-blue-900 text-blue-300">
+                                ${block.architecture || block.cpu_arch || 'Unknown'}
+                            </span>
+                        </td>
+                    </tr>
+                `).join('');
+            } else {
+                tbody.innerHTML = '<tr><td colspan="4" class="px-6 py-4 text-center text-gray-400">No recent blocks</td></tr>';
+            }
+        }
+
+        // Utility functions
+        function formatHashrate(hashrate) {
+            if (hashrate >= 1e9) return `${(hashrate / 1e9).toFixed(1)} GH/s`;
+            if (hashrate >= 1e6) return `${(hashrate / 1e6).toFixed(1)} MH/s`;
+            if (hashrate >= 1e3) return `${(hashrate / 1e3).toFixed(1)} KH/s`;
+            return `${hashrate.toFixed(1)} H/s`;
+        }
+
+        function formatTimestamp(timestamp) {
+            if (!timestamp) return '--';
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString('en-US', { hour12: false });
+        }
+
+        function truncateAddress(address, length = 12) {
+            if (!address || address.length <= length) return address;
+            return `${address.slice(0, length)}...`;
+        }
+    </script>
+</body>
+</html>
